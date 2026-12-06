@@ -12,9 +12,12 @@ USER_ID = "407007923"
 TOKEN = "F67C7AE7C72C4D88231FD212A8F49144"
 START_ROUND = 242
 
+# اجعلها True إذا أردت بقاء رقم الجولة ثابتاً عند START_ROUND دون تغييره تلقائياً
+FIXED_ROUND = True
+
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Linux; Android 16; 2412DPC0AG Build/BP2A.250605.031.A3; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36",
-    "Accept": "application/json, text/plain, /",
+    "Accept": "application/json, text/plain, */*",
     "X-Requested-With": "com.weieyu.yalla",
     "Referer": f"https://play.sweetngd.com/games/yallaFruitGame4/index.html?&t=1796521079866&p=2&v=31000&region=1&statusHeight=130&userid={USER_ID}&token={TOKEN}"
 }
@@ -76,7 +79,8 @@ def compute_predictions():
     }
 
 def sync_dashboard(status, err_code=None, err_msg=None, ping=0, hex_pkt=""):
-    last = history[-1] if history else {"id": current_bureauno, "fruit": "Orange", "mult": 5}
+    round_num = START_ROUND if FIXED_ROUND else (history[-1]["id"] + 1 if history else current_bureauno + 1)
+    last = history[-1] if history else {"id": START_ROUND, "fruit": "Orange", "mult": 5}
     payload = {
         "status": status,
         "error_code": err_code,
@@ -84,14 +88,14 @@ def sync_dashboard(status, err_code=None, err_msg=None, ping=0, hex_pkt=""):
         "user_id": USER_ID,
         "target_host": "play.sweetngd.com [AUTO-SYNC]",
         "current_round": {
-            "id": last["id"] + 1,
+            "id": round_num,
             "last_winner": last["fruit"],
             "last_mult": last["mult"],
             "time": datetime.now().strftime("%H:%M:%S")
         },
         "prediction": compute_predictions(),
         "ping_ms": ping,
-        "hex_packet": hex_pkt or f"4F 4B 20 42 55 52 45 41 55 {current_bureauno}",
+        "hex_packet": hex_pkt or f"4F 4B 20 42 55 52 45 41 55 {round_num}",
         "updated_at": datetime.now().strftime("%H:%M:%S"),
         "history": history[-18:],
         "logs": logs[-15:]
@@ -116,7 +120,7 @@ def fetch_round(b_no):
 
 def process_round(target_no, silent=False):
     global current_bureauno
-    if target_no in recorded_rounds:
+    if not FIXED_ROUND and target_no in recorded_rounds:
         return False
     res_json, ping_ms = fetch_round(target_no)
     code = str(res_json.get("code", ""))
@@ -126,7 +130,8 @@ def process_round(target_no, silent=False):
         fid = int(data["betFruitId"])
         fruit_info = FRUIT_ID_MAP.get(fid, {"key": "Orange", "ar": f"ID_{fid}", "mult": 5})
         recorded_rounds.add(target_no)
-        current_bureauno = max(current_bureauno, target_no)
+        if not FIXED_ROUND:
+            current_bureauno = max(current_bureauno, target_no)
         history.append({
             "id": target_no,
             "fruit": fruit_info["key"],
@@ -157,9 +162,12 @@ def run_tracker():
 
     while True:
         try:
-            # فحص 3 جولات للأمام لضمان عدم تفويت أي جولة سريعة
-            for offset in range(0, 4):
-                process_round(current_bureauno + offset, silent=False)
+            if FIXED_ROUND:
+                process_round(START_ROUND, silent=False)
+            else:
+                # فحص 3 جولات للأمام لضمان عدم تفويت أي جولة سريعة
+                for offset in range(0, 4):
+                    process_round(current_bureauno + offset, silent=False)
         except Exception as e:
             add_log("ERR", f"Net Glitch: {str(e)[:45]}")
         time.sleep(1.2)
