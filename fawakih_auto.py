@@ -1,4 +1,3 @@
-cat << 'EOF' > fawakih_auto.py
 import os
 import threading
 import requests
@@ -169,5 +168,3 @@ if __name__ == "__main__":
     threading.Thread(target=run_tracker, daemon=True).start()
     port = int(os.environ.get("PORT", 10000))
     app.run(host="0.0.0.0", port=port)
-EOF
-python fawakih_auto.py
